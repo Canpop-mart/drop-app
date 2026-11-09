@@ -2,6 +2,15 @@
 
 Checked against the code on 2026-11-01. If a path here no longer exists, the map is stale: fix it or flag it.
 
+2026-11-08 SP-00 update: native resources now follow the database's selected data root. Debug uses drop-debug,
+Sunshine base/web ports 48989/48990 and separate Drop Dev Sunshine firewall rules. Release retains drop and
+47989/47990 with existing rule names. Session start/accept advertise the actual base port to the server.
+Debug finds only its managed Sunshine/Moonlight copies, refuses foreign Sunshine adoption, launches Moonlight
+with a portable.dat working profile under drop-debug/moonlight-profile, and does not run global receiver kill
+commands. Debug on Linux/macOS requires a separate native Moonlight copy; automatic shared system/Flatpak
+installation is disabled there. Release behavior remains compatible. These are shared native commands for both
+desktop and BPM; no UI controls changed. Dev server/database readiness and real media tests remain pending.
+
 ## What it does
 A player on one device (in practice the Steam Deck in Big Picture) picks "Play on {PC}" for a game installed on another
 of their devices. The request goes to drop-server as a `StreamingSession`; the PC's background poller picks it up,
@@ -14,6 +23,7 @@ install, config, credentials, process lifetime and Windows Firewall rules, and M
 | Path | What's there |
 |---|---|
 | `src-tauri/src/streaming.rs` | Everything client-side. Section index below |
+| `src-tauri/src/streaming/runtime.rs` | Build-scoped paths/ports/firewall names, foreign-runtime policy and isolated portable receiver command/profile; filesystem/policy regression tests |
 | `src-tauri/remote/src/streaming_sessions.rs` | HTTP wrappers to `/api/v1/client/streaming/*`: `start_streaming_session`, `mark_session_ready`, `stop_streaming_session(_with_error)` (caps error at 500 chars), `heartbeat_streaming`, `list_streaming_sessions`, `get_streaming_connection_info`, `request_stream`, `poll_pending_requests`, `accept_stream_request`, `list_devices` (`/api/v1/client/devices`), `request_remote_install`, `sync_installed_games` (`/api/v1/client/sync-installed`). Types `StreamingSession`, `StreamingConnectionInfo`, `PendingStreamRequest`, `ClientDevice` |
 | `src-tauri/src/lib.rs` | Commands in `generate_handler!` ("Streaming (Sunshine)" and "Streaming sessions" blocks); setup calls `register_installed_sync`, `spawn_stream_request_poller`, and a 5 s delayed `sync_installed_games` |
 | `src-tauri/src/process.rs` | `launch_game_streaming(id, index, config_override)` = `launch_game_inner(.., streaming=true, .., incognito=false, version=None)` |

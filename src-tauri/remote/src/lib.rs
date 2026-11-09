@@ -16,6 +16,7 @@ pub mod requests;
 pub mod save_sync;
 pub mod server_proto;
 pub mod streaming_sessions;
+pub mod shared_play;
 pub mod switchemu;
 pub mod utils;
 pub mod web_upload;

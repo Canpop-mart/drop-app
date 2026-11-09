@@ -29,19 +29,15 @@ const SUNSHINE_ARCHIVE: &str = "sunshine.AppImage";
 #[cfg(target_os = "macos")]
 const SUNSHINE_ARCHIVE: &str = "sunshine.rb"; // macOS uses Homebrew
 
-/// Default port family for Sunshine (web UI, RTSP, etc derive from this base).
-const SUNSHINE_BASE_PORT: u16 = 47989;
-/// Web UI / API port = base + 1.
-const SUNSHINE_WEB_PORT: u16 = 47990;
+// Scope the whole GameStream port family and native state to this build.
+mod runtime;
+use runtime::{Scope, BASE_PORT as SUNSHINE_BASE_PORT, WEB_PORT as SUNSHINE_WEB_PORT};
 
 // ── Tool management ───────────────────────────────────────────────────
 
 /// Get Drop's tools directory.
 fn tools_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("drop")
-        .join("tools")
+    runtime::tools_dir()
 }
 
 /// Get the Sunshine installation directory.
@@ -51,10 +47,7 @@ fn sunshine_dir() -> PathBuf {
 
 /// Get the Sunshine config directory (separate from binary).
 fn sunshine_config_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("drop")
-        .join("sunshine-config")
+    runtime::sunshine_config_dir()
 }
 
 /// Paths — relative to whichever directory Sunshine's binary lives in — that a
@@ -122,6 +115,12 @@ fn find_sunshine() -> Option<PathBuf> {
         if bundled.exists() {
             return Some(bundled);
         }
+    }
+
+    // Dev must install its own backend; probing a global copy may initialize
+    // that copy's default state before any isolated config is passed.
+    if !Scope::current().allows_foreign_runtime() {
+        return None;
     }
 
     // Check PATH
@@ -722,10 +721,7 @@ fn resolve_stream_resolution(client_resolution: Option<&str>) -> StreamResolutio
 /// GameStream uses TCP 47984 (HTTPS) / 47989 (HTTP) / 47990 (web UI) / 48010
 /// (RTSP) and UDP 47998-48000 (video/control/audio) + 48002 (mic).
 #[cfg(target_os = "windows")]
-const SUNSHINE_FIREWALL_RULES: &[(&str, &str, &str)] = &[
-    ("Drop Sunshine (TCP)", "TCP", "47984-48010"),
-    ("Drop Sunshine (UDP)", "UDP", "47998-48010"),
-];
+const SUNSHINE_FIREWALL_RULES: &[(&str, &str, &str)] = Scope::current().firewall_rules();
 
 /// Told to the user when other devices cannot reach this PC.
 pub const STREAM_ERROR_FIREWALL: &str =
@@ -1333,6 +1329,7 @@ credentials_file = {creds}
 file_apps = {apps}
 pkey = {pkey}
 cert = {cert}
+{log_setting}
 
 # Display
 fps = [30, 60, 120]
@@ -1379,6 +1376,7 @@ min_log_level = 2
         apps = apps_path.to_string_lossy().replace('\\', "/"),
         pkey = pkey_path.to_string_lossy().replace('\\', "/"),
         cert = cert_path.to_string_lossy().replace('\\', "/"),
+        log_setting = Scope::current().sunshine_log_setting(config_dir),
         display_block = display_block,
         audio_block = audio_block,
     );
@@ -1844,6 +1842,12 @@ async fn ensure_sunshine_running(username: &str, password: &str) -> Result<(), H
         return spawn_sunshine(username, password).await;
     }
 
+    // Even a matching password is not ownership of another build's process.
+    // Dev never adopts a listener it did not spawn.
+    if !Scope::current().allows_foreign_runtime() {
+        return Err(HostFailure::PortBusy);
+    }
+
     let running = running_sunshine_binaries();
     for path in &running {
         info!("[SUNSHINE] Sunshine already running from {path}");
@@ -2225,6 +2229,7 @@ pub async fn streaming_create_session(
     let result = streaming_sessions::start_streaming_session(
         game_id.as_deref(),
         host_local_ip.as_deref(),
+        SUNSHINE_BASE_PORT,
     )
     .await
     .map_err(|e| {
@@ -2352,6 +2357,24 @@ pub async fn streaming_get_connection_info(
 
 /// Find the Moonlight binary — check PATH, then common locations.
 fn find_moonlight() -> Option<PathBuf> {
+    // Use an isolated portable receiver in dev. Never probe the system
+    // Moonlight with --version: it initializes its normal profile first.
+    if !Scope::current().allows_foreign_runtime() {
+        #[cfg(target_os = "windows")]
+        let executable = "Moonlight.exe";
+        #[cfg(not(target_os = "windows"))]
+        let executable = "moonlight";
+        for candidate in [
+            runtime::moonlight_dir().join(executable),
+            runtime::moonlight_dir().join("Moonlight").join(executable),
+        ] {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        return None;
+    }
+
     // Check PATH first
     #[cfg(target_os = "windows")]
     let names = &["moonlight.exe", "Moonlight.exe"];
@@ -2370,13 +2393,11 @@ fn find_moonlight() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         let program_files = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".to_string());
-        let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-        for path in &[
-            format!("{}\\drop\\tools\\moonlight\\Moonlight.exe", appdata),
-            format!("{}\\Moonlight Game Streaming\\Moonlight.exe", program_files),
-            format!("{}\\Moonlight\\Moonlight.exe", program_files),
+        for p in [
+            runtime::moonlight_dir().join("Moonlight.exe"),
+            PathBuf::from(&program_files).join("Moonlight Game Streaming/Moonlight.exe"),
+            PathBuf::from(&program_files).join("Moonlight/Moonlight.exe"),
         ] {
-            let p = PathBuf::from(path);
             if p.exists() {
                 return Some(p);
             }
@@ -2419,7 +2440,10 @@ fn find_moonlight() -> Option<PathBuf> {
 
 /// Build a `Command` for Moonlight, handling flatpak sentinel.
 /// Clears LD_LIBRARY_PATH for flatpak to avoid AppImage OpenSSL conflicts.
-fn moonlight_command(moonlight_str: &str) -> Command {
+fn moonlight_command(moonlight_str: &str) -> Result<Command, String> {
+    if !Scope::current().allows_foreign_runtime() {
+        return runtime::portable_moonlight_command(moonlight_str, &runtime::moonlight_profile_dir());
+    }
     if moonlight_str.starts_with("flatpak:") {
         let flatpak_bin = if Path::new("/usr/bin/flatpak").exists() {
             "/usr/bin/flatpak"
@@ -2434,9 +2458,9 @@ fn moonlight_command(moonlight_str: &str) -> Command {
             .env("LD_LIBRARY_PATH", "")
             .arg("run")
             .arg("com.moonlight_stream.Moonlight");
-        cmd
+        Ok(cmd)
     } else {
-        Command::new(moonlight_str)
+        Ok(Command::new(moonlight_str))
     }
 }
 
@@ -2444,6 +2468,13 @@ fn moonlight_command(moonlight_str: &str) -> Command {
 /// On Linux (including Steam Deck), installs via flatpak from Flathub.
 /// On Windows, downloads the portable installer.
 async fn install_moonlight() -> Result<PathBuf, String> {
+    #[cfg(not(target_os = "windows"))]
+    if !Scope::current().allows_foreign_runtime() {
+        return Err(format!(
+            "Dev streaming needs a separate native Moonlight copy in {}. Automatic system installation is disabled for dev.",
+            runtime::moonlight_dir().display()
+        ));
+    }
     info!("[MOONLIGHT] Moonlight not found, attempting auto-install...");
 
     #[cfg(target_os = "linux")]
@@ -2500,10 +2531,7 @@ async fn install_moonlight() -> Result<PathBuf, String> {
             version, version
         );
 
-        let install_dir = PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string()))
-            .join("drop")
-            .join("tools")
-            .join("moonlight");
+        let install_dir = runtime::moonlight_dir();
         std::fs::create_dir_all(&install_dir)
             .map_err(|e| format!("Failed to create moonlight dir: {e}"))?;
 
@@ -2519,27 +2547,8 @@ async fn install_moonlight() -> Result<PathBuf, String> {
         let bytes = response.bytes().await.map_err(|e| format!("Download failed: {e}"))?;
         info!("[MOONLIGHT] Downloaded {} bytes", bytes.len());
 
-        let cursor = std::io::Cursor::new(bytes);
-        let mut archive = zip::ZipArchive::new(cursor)
-            .map_err(|e| format!("Failed to open archive: {e}"))?;
-
-        for i in 0..archive.len() {
-            let mut file = archive.by_index(i)
-                .map_err(|e| format!("Archive error: {e}"))?;
-            let name = file.name().to_string();
-            if name.ends_with('/') {
-                let _ = std::fs::create_dir_all(install_dir.join(&name));
-                continue;
-            }
-            let out_path = install_dir.join(&name);
-            if let Some(parent) = out_path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let mut out_file = std::fs::File::create(&out_path)
-                .map_err(|e| format!("Failed to create file: {e}"))?;
-            std::io::copy(&mut file, &mut out_file)
-                .map_err(|e| format!("Failed to extract: {e}"))?;
-        }
+        // Apply the same traversal/wrapper checks as the host installer.
+        extract_zip(&bytes, &install_dir)?;
 
         let exe = install_dir.join("Moonlight.exe");
         if exe.exists() {
@@ -2589,7 +2598,7 @@ pub async fn kill_moonlight() -> Result<(), String> {
     // immediately while the real Moonlight GUI keeps running.  Use system-level
     // kill to ensure the actual process is gone.
     #[cfg(target_os = "linux")]
-    {
+    if Scope::current().allows_foreign_runtime() {
         // Try flatpak kill first (cleanest for flatpak installs)
         let flatpak_bin = if Path::new("/usr/bin/flatpak").exists() {
             "/usr/bin/flatpak"
@@ -2610,7 +2619,7 @@ pub async fn kill_moonlight() -> Result<(), String> {
     }
 
     #[cfg(target_os = "windows")]
-    {
+    if Scope::current().allows_foreign_runtime() {
         let _ = Command::new("taskkill")
             .args(["/F", "/IM", "Moonlight.exe"])
             .output();
@@ -2656,7 +2665,7 @@ pub async fn launch_moonlight(
         let mut already_paired = false;
 
         // Check if we're already paired by listing apps on the host
-        let mut list_cmd = moonlight_command(&moonlight_str);
+        let mut list_cmd = moonlight_command(&moonlight_str)?;
         list_cmd.args(["list", &address]);
         if let Ok(output) = list_cmd.output() {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2669,7 +2678,7 @@ pub async fn launch_moonlight(
 
         if !already_paired {
             info!("[MOONLIGHT] Attempting to pair with PIN...");
-            let mut pair_cmd = moonlight_command(&moonlight_str);
+            let mut pair_cmd = moonlight_command(&moonlight_str)?;
             pair_cmd.args(["pair", &address, "--pin", pin_value]);
 
             match pair_cmd.output() {
@@ -2760,7 +2769,7 @@ pub async fn launch_moonlight(
     );
     args.push(address.clone());
     args.push("Desktop".to_string());
-    let mut cmd = moonlight_command(&moonlight_str);
+    let mut cmd = moonlight_command(&moonlight_str)?;
     cmd.args(&args);
 
     let child = cmd.spawn()
@@ -3061,7 +3070,7 @@ pub fn spawn_stream_request_poller() {
                                     .unwrap_or_else(|| gid.clone());
                                 tokio::spawn(async move {
                                     // Accept the request so it doesn't keep showing up
-                                    if let Err(e) = streaming_sessions::accept_stream_request(&sid, None, None).await {
+                                    if let Err(e) = streaming_sessions::accept_stream_request(&sid, None, None, SUNSHINE_BASE_PORT).await {
                                         warn!("[STREAM-POLLER] Failed to accept remote install request: {e}");
                                         return;
                                     }
@@ -3228,7 +3237,7 @@ async fn fulfill_stream_request(
     info!("[STREAM-FULFILL] Detected local IP: {:?}", local_ip);
 
     // 3. Accept the request on the server
-    if let Err(e) = streaming_sessions::accept_stream_request(&session_id, Some(&pin), local_ip.as_deref()).await {
+    if let Err(e) = streaming_sessions::accept_stream_request(&session_id, Some(&pin), local_ip.as_deref(), SUNSHINE_BASE_PORT).await {
         warn!("[STREAM-FULFILL] Failed to accept request: {e}");
         // A failed accept usually means the request was already cancelled or
         // another device took it. The stop is then a no-op — it only matches a

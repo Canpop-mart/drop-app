@@ -53,11 +53,6 @@ export interface BrowsableRoom {
   createdAt: string;
   isSelf: boolean;
 }
-/** The game a host picked for the room (optional). */
-export interface HostGame {
-  id: string;
-  name: string;
-}
 export interface CoopToast {
   id: number;
   message: string;
@@ -106,8 +101,6 @@ export function useCoopRoom() {
   // Restart recovery: a room the server says we're still in.
   const pendingRoom = useState<MyRoom | null>("coopPendingRoom", () => null);
   const pendingError = useState("coopPendingError", () => "");
-  // The game the host picked for the next room (optional).
-  const hostGame = useState<HostGame | null>("coopHostGame", () => null);
   const toasts = useState<CoopToast[]>("coopToasts", () => []);
 
   // The raw join code (unformatted): what we copy and what `join` expects.
@@ -245,20 +238,22 @@ export function useCoopRoom() {
     }
   }
 
-  async function host() {
-    if (busy.value) return;
+  async function host(gameId: string) {
+    if (busy.value || room.value || pendingRoom.value) return false;
     busy.value = true;
     error.value = "";
     sessionEnded.value = false;
     try {
       const info = await invoke<RoomInfo>("room_host", {
-        gameId: hostGame.value?.id ?? null,
+        gameId,
       });
       isHost.value = true;
       pendingRoom.value = null;
       room.value = info;
+      return true;
     } catch (e) {
       error.value = errMessage(e);
+      return false;
     } finally {
       busy.value = false;
     }
@@ -266,7 +261,7 @@ export function useCoopRoom() {
 
   async function join(code: string) {
     const c = normaliseRoomCode(code);
-    if (busy.value || c.length === 0) return;
+    if (busy.value || c.length === 0) return false;
     busy.value = true;
     error.value = "";
     sessionEnded.value = false;
@@ -275,8 +270,10 @@ export function useCoopRoom() {
       isHost.value = info.isHost === true;
       pendingRoom.value = null;
       room.value = info;
+      return true;
     } catch (e) {
       error.value = errMessage(e);
+      return false;
     } finally {
       busy.value = false;
     }
@@ -285,6 +282,7 @@ export function useCoopRoom() {
   // Fetch the list of open rooms to join. A failure is kept apart from an
   // empty list (`browseError`), and the previous list stays in place.
   async function browse() {
+    if (browsing.value) return;
     browsing.value = true;
     try {
       browsable.value = await invoke<BrowsableRoom[]>("room_browse");
@@ -397,7 +395,6 @@ export function useCoopRoom() {
     browseLoaded,
     pendingRoom,
     pendingError,
-    hostGame,
     toasts,
     rawCode,
     displayCode,

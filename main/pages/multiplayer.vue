@@ -1,50 +1,15 @@
 <template>
-  <div class="min-h-full bg-zinc-950 px-8 py-8 text-zinc-100">
-    <div class="mx-auto max-w-[1900px]">
-      <div class="flex items-center gap-3 mb-2">
-        <UserGroupIcon
-          class="size-7"
-          :class="tab === 'coop' ? 'text-blue-400' : 'text-purple-400'"
-        />
-        <h1 class="text-2xl font-semibold font-display">
-          {{ tab === "coop" ? "Co-op Rooms" : "Archipelago" }}
-        </h1>
-        <span
-          v-if="tab === 'coop' && room && members.length"
-          class="text-sm text-zinc-500 font-medium"
-        >
-          · {{ members.length }}
-          {{ members.length === 1 ? "player" : "players" }}
-        </span>
-      </div>
-      <p class="text-sm text-zinc-500 mb-5">
-        {{
-          tab === "coop"
-            ? "Put friends on a private virtual LAN so LAN / co-op games discover each other across the internet. No port-forwarding needed."
-            : "Set up a multiworld together."
-        }}
-      </p>
+  <div class="min-h-full bg-zinc-950 px-5 py-8 text-zinc-100 sm:px-10 sm:py-10">
+    <CoopRoomHub v-model="mode" :shared-preview="devPreview" :lan-state="room ? 'active' : pendingRoom ? 'rejoin' : undefined">
+      <ArchipelagoPanel v-if="mode === 'archipelago'" />
+      <template v-else-if="mode === 'shared'">
+        <SharedPlayPanel v-if="devPreview" />
+        <p v-else class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 text-sm text-zinc-300">
+          {{ devPreview === null ? "Checking Shared Play…" : "Shared Play is currently a Windows development preview for Monopoly Streets." }}
+        </p>
+      </template>
 
-      <!-- Both modes ride the same ZeroTier overlay, so they share this page. -->
-      <div class="flex gap-1 mb-6 p-1 rounded-lg bg-zinc-900/60 w-fit">
-        <button
-          v-for="t in tabs"
-          :key="t.id"
-          class="px-4 py-1.5 rounded-md text-sm font-medium transition-colors"
-          :class="
-            tab === t.id
-              ? 'bg-zinc-700 text-zinc-100'
-              : 'text-zinc-400 hover:text-zinc-200'
-          "
-          @click="tab = t.id"
-        >
-          {{ t.label }}
-        </button>
-      </div>
-
-      <ArchipelagoPanel v-if="tab === 'archipelago'" />
-
-      <template v-else>
+      <template v-else-if="mode === 'lan'">
         <div
           v-if="error"
           class="mb-4 px-4 py-3 rounded-lg bg-red-900/30 border border-red-500/30 text-red-200 text-sm"
@@ -260,48 +225,20 @@
           </div>
         </div>
 
-        <!-- Not in a room -->
-        <div v-else class="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <div class="rounded-2xl bg-zinc-900/70 p-6 ring-1 ring-white/5">
-            <h2 class="text-lg font-medium text-zinc-200 mb-1">Host a room</h2>
-            <p class="text-sm text-zinc-500 mb-4">
-              Create a room and share the code with friends.
-            </p>
-            <div class="flex flex-wrap items-center gap-3 mb-4">
-              <span class="text-sm text-zinc-400">Game:</span>
-              <button
-                class="px-3 py-1.5 rounded-md text-sm font-medium bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
-                @click="pickerOpen = true"
-              >
-                {{ hostGame ? hostGame.name : "Choose a game (optional)" }}
-              </button>
-              <button
-                v-if="hostGame"
-                class="text-xs text-zinc-500 hover:text-zinc-300"
-                @click="hostGame = null"
-              >
-                Clear
-              </button>
-            </div>
-            <button
-              :disabled="busy"
-              class="px-5 py-2.5 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50"
-              @click="host"
-            >
-              {{ busy ? "Setting up…" : "Host a room" }}
-            </button>
-          </div>
+        <div v-else class="space-y-4">
           <div class="rounded-2xl bg-zinc-900/70 p-6 ring-1 ring-white/5">
             <h2 class="text-lg font-medium text-zinc-200 mb-1">Join a room</h2>
-            <p class="text-sm text-zinc-500 mb-4">
+            <p class="text-sm text-zinc-400 mb-4">
               Enter the code a friend shared with you.
             </p>
             <div class="flex items-center gap-3">
               <input
                 v-model="joinCode"
+                data-coop-join-code
+                aria-label="Room code"
                 placeholder="ABC-123"
                 maxlength="16"
-                class="flex-1 px-4 py-2.5 rounded-lg bg-zinc-800 text-zinc-100 text-lg font-mono tracking-widest uppercase placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="min-w-0 flex-1 px-4 py-2.5 rounded-lg bg-zinc-800 text-zinc-100 text-lg font-mono tracking-widest uppercase placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 @keyup.enter="onJoin"
               />
               <button
@@ -313,97 +250,17 @@
               </button>
             </div>
           </div>
-          <div
-            class="rounded-2xl bg-zinc-900/70 p-6 ring-1 ring-white/5 xl:col-span-2"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <h2 class="text-lg font-medium text-zinc-200">Open rooms</h2>
-              <button
-                :disabled="browsing"
-                class="text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-50"
-                @click="browse"
-              >
-                {{ browsing ? "Refreshing…" : "Refresh" }}
-              </button>
-            </div>
-            <p class="text-sm text-zinc-500 mb-4">
-              Jump into a room someone on this server is hosting.
-            </p>
-            <div
-              v-if="browseError"
-              class="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-900/30 border border-red-500/30 px-4 py-3 text-sm text-red-200"
-            >
-              <span class="flex-1 min-w-0">
-                Couldn't load open rooms: {{ browseError }}
-              </span>
-              <button
-                :disabled="browsing"
-                class="px-3 py-1.5 rounded-md text-sm font-medium bg-zinc-700 text-zinc-100 hover:bg-zinc-600 disabled:opacity-50"
-                @click="browse"
-              >
-                Retry
-              </button>
-            </div>
-            <div v-if="browsable.length" class="space-y-2">
-              <div
-                v-for="r in browsable"
-                :key="r.roomId"
-                class="flex items-center gap-3 rounded-lg bg-zinc-800/50 px-4 py-3"
-              >
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium text-zinc-200 truncate">
-                    {{ r.gameName || r.name || "Co-op room" }}
-                  </p>
-                  <p class="text-xs text-zinc-500 truncate">
-                    {{ r.hostName }} · {{ r.memberCount }}
-                    {{ r.memberCount === 1 ? "player" : "players" }}
-                  </p>
-                </div>
-                <button
-                  v-if="!r.isSelf"
-                  :disabled="busy"
-                  class="shrink-0 px-4 py-1.5 rounded-md text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50"
-                  @click="join(r.shortCode)"
-                >
-                  Join
-                </button>
-                <span
-                  v-else
-                  class="shrink-0 text-xs px-2 py-0.5 rounded bg-blue-600/20 text-blue-300"
-                >
-                  Your room
-                </span>
-              </div>
-            </div>
-            <p v-else-if="browsing" class="text-sm text-zinc-600">
-              Looking for rooms…
-            </p>
-            <p
-              v-else-if="browseLoaded && !browseError"
-              class="text-sm text-zinc-600"
-            >
-              No open rooms right now.
-            </p>
-          </div>
-
-          <p v-if="hint" class="text-xs text-zinc-600 xl:col-span-2">
+          <p v-if="hint" class="text-xs text-zinc-500">
             {{ hint }}
           </p>
         </div>
       </template>
 
-      <GamePickerModal
-        :open="pickerOpen"
-        placeholder="Search for the game you'll play…"
-        @close="pickerOpen = false"
-        @select="onPickGame"
-      />
-    </div>
+    </CoopRoomHub>
   </div>
 </template>
 
 <script setup lang="ts">
-import { UserGroupIcon } from "@heroicons/vue/24/outline";
 import { useCoopRoom } from "~/composables/coop-room";
 import {
   elevationHint,
@@ -411,8 +268,6 @@ import {
   unavailableReason,
 } from "~/composables/coop-room-logic";
 import { useDisplayName } from "~/composables/use-display-name";
-import GamePickerModal from "~/components/GamePickerModal.vue";
-import type { FavoriteSearchRow } from "~/composables/use-server-api";
 
 const {
   room,
@@ -427,20 +282,13 @@ const {
   hostIp,
   hostIpCopied,
   roomGameName,
-  browsable,
-  browsing,
-  browseError,
-  browseLoaded,
   pendingRoom,
   pendingError,
-  hostGame,
   displayCode,
   loadStatus,
   copyCode,
   copyHostIp,
-  host,
   join,
-  browse,
   leave,
   checkMine,
   rejoinPending,
@@ -448,15 +296,16 @@ const {
   dismissSessionEnded,
 } = useCoopRoom();
 
-const tabs = [
-  { id: "coop" as const, label: "Co-op" },
-  { id: "archipelago" as const, label: "Archipelago" },
-];
-const tab = ref<"coop" | "archipelago">("coop");
+const devPreview = useSharedPlayPreview();
+const mode = useCoopRoomMode();
 
 const joinCode = ref("");
 const confirmingLeave = ref(false);
-const pickerOpen = ref(false);
+
+watch(mode, (view) => {
+  confirmingLeave.value = false;
+  if (view === "lan") refreshLan();
+});
 
 const unavailable = computed(() => unavailableReason(status.value));
 const hint = computed(() => elevationHint(status.value));
@@ -465,26 +314,23 @@ function onJoin() {
   join(joinCode.value);
 }
 
-function onPickGame(g: FavoriteSearchRow) {
-  hostGame.value = { id: g.id, name: g.mName };
-  pickerOpen.value = false;
-}
-
 async function doLeave() {
   confirmingLeave.value = false;
   await leave();
+}
+
+function refreshLan() {
+  void loadStatus();
+  // Active room polling is owned by the app-wide co-op plugin.
+  if (!room.value) {
+    void checkMine();
+  }
 }
 
 onMounted(() => {
   // Flip an old hostname label to the account name (or a custom one) so it's
   // correct in both co-op and Archipelago before anyone sees it.
   useDisplayName().ensure();
-  loadStatus();
-  // Member polling runs app-wide (plugins/coop-room.client.ts); this page only
-  // refreshes what's shown when you're not in a room.
-  if (!room.value) {
-    checkMine();
-    browse();
-  }
+  if (mode.value === "lan") refreshLan();
 });
 </script>

@@ -88,7 +88,8 @@ pub fn fetch_drop_object(path: String) -> Result<Vec<u8>, RemoteAccessError> {
     }
 }
 #[tauri::command]
-pub fn sign_out(app: AppHandle) {
+pub async fn sign_out(app: AppHandle) {
+    let _ = crate::shared_play::shared_play_stop().await;
     // Clear auth from database
     {
         let mut handle = borrow_db_mut_checked();

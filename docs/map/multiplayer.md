@@ -2,7 +2,20 @@
 
 Checked against the code on 2026-11-01. If a path here no longer exists, the map is stale: fix it or flag it.
 
+2026-11-08 dev isolation: Drop-managed ZeroTier files now follow DATA_ROOT_DIR (drop-debug in debug builds).
+Debug startup skips automatic network sweeps because the Windows system service can also serve the live client.
+Explicit dev room/network tests still require a separate dev controller and verified scoped membership handling;
+the system service itself is not isolated by changing the cache path. Release startup cleanup is unchanged.
+
 ## What it does
+On desktop and Big Picture, Co-op Rooms opens with Host a game, room-code entry, available LAN rooms,
+and Shared Play invitations when the preview is available. Hosting starts with the game's catalog entry.
+Unreviewed games ask the player to confirm that they support LAN or direct IP. Archipelago sessions use
+their own multiworld setup and code. Each mode has its own admission, connection and recovery.
+Shared Play remains a Windows dev preview for the staged Monopoly Streets build. The preview is opened here.
+
+Game details show catalog multiplayer modes from the server. An empty list means not yet reviewed.
+Couch multiplayer describes local-controller support. Remote Shared Play also needs a compatible backend.
 Co-op rooms put players' devices on a private ZeroTier virtual LAN minted by drop-server, so a game's own LAN
 multiplayer finds peers across the internet. Archipelago sessions reuse the same ZeroTier machinery on ONE shared
 overlay network and add YAML collection, a YAML bundle download and a host-entered connect address. The client owns
@@ -23,16 +36,20 @@ Remote play (Sunshine/Moonlight streaming) is a separate area and is NOT covered
 | `main/components/CoopRoomToastHost.vue` | Shows co-op toasts on both surfaces |
 | `main/composables/archipelago.ts` | `useArchipelago()`: `create`, `join`, `refresh` (polled every 4000 ms), `uploadYaml` (dialog `open`), `saveBundle` (dialog `save`), `setConnect`, `leave`, `forget`, `reconnect`, `restore`, `loadConfig`, `openWebHost`, `openGameOptions` |
 | `main/composables/archipelago-logic.ts` | Pure: `AP_LEAVE_NOT_RECORDED`, `parseLeaveError`, `isSessionGoneError`, `restoreRejoinPlan`, `safeGetItem/safeSetItem`, `AP_DESKTOP_SETUP_MSG` |
-| `main/pages/multiplayer.vue` | Desktop page: Co-op / Archipelago tabs; uses `GamePickerModal.vue` for the host's game |
-| `main/components/ArchipelagoPanel.vue` | Desktop Archipelago tab (create, join, YAML upload, bundle save, connect address) |
-| `main/pages/bigpicture/multiplayer.vue` | BPM page: co-op host/join/browse/rejoin, on-screen keyboard (`BigPictureKeyboard`) for code and game search |
+| `main/pages/multiplayer.vue` | Desktop Co-op Rooms page and LAN code entry, room details and recovery |
+| `main/components/CoopRoomHub.vue` | Shared rooms landing page and workspace header with Big Picture focus registration and return focus |
+| `main/components/CoopHostGame.vue` | Game search, catalog lookup, matching host options and LAN confirmation for unreviewed builds |
+| `main/components/CoopOpenRooms.vue` | Available LAN rooms, refresh and direct join on both surfaces |
+| `main/components/game-detail/MultiplayerModes.vue` | Catalog modes shown on desktop Store and Library details and on Big Picture Library details |
+| `main/components/ArchipelagoPanel.vue` | Desktop Archipelago mode (create, join, YAML upload, bundle save, connect address) |
+| `main/pages/bigpicture/multiplayer.vue` | BPM page: LAN code entry, room details and recovery with controller focus and on-screen keyboard |
 | `main/components/bigpicture/BigPictureArchipelago.vue` | BPM Archipelago: join, view, copy, set connect address, leave/forget |
 | `main/components/Header.vue` | Desktop people-icon quick action pushes `/multiplayer` |
 | `main/components/bigpicture/BigPictureNavRail.vue` | BPM nav entry `/bigpicture/multiplayer` |
 | `.github/workflows/release.yml` | Linux leg bundles `zerotier-one` into the AppImage and sets a placeholder RPATH with `patchelf` (search `ZT_RPATH_PLACEHOLDER`) |
 
 ## How it flows
-1. Host a room: `useCoopRoom().host()` -> `invoke("room_host")` -> `room_host_inner`: `DaemonInUse` guard,
+1. Host a room: `useCoopRoom().host(gameId)` -> `invoke("room_host")` -> `room_host_inner`: `DaemonInUse` guard,
    `zerotier_prepare` (Linux: `pre_daemon_setup` stages binary + `ensure_caps`; then `ensure_daemon`; returns node id)
    -> POST `/api/v1/client/room` `{zerotierNodeId, gameId?}` -> `join_and_wait(networkId, Host)` polls local
    `GET /network/{nid}` every 500 ms until `NetPhase::Ok` (config timeout 45 s, address timeout 60 s, refusal grace 4 s)

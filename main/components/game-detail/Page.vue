@@ -115,6 +115,7 @@
             </div>
             <aside v-if="aboutHasAside" class="space-y-4 min-w-0">
               <GameDetailHowLongToBeat :game="game" />
+              <GameDetailMultiplayerModes :game="game" class="mb-3" />
               <GameDetailControllerSupport
                 :game="game"
                 :emulated="isEmulated"

@@ -28,6 +28,7 @@
         <h1 class="mb-4 max-w-5xl text-5xl font-bold font-display leading-tight text-zinc-50 break-words" style="text-shadow: 0 2px 12px rgba(0,0,0,0.85)">
           {{ game?.mName }}
         </h1>
+        <GameDetailMultiplayerModes v-if="game" :game="game" class="mb-3" />
         <p
           v-if="game?.mShortDescription"
           class="mb-5 max-w-3xl text-base leading-relaxed text-zinc-300"

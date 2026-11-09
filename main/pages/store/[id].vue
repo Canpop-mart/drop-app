@@ -20,6 +20,7 @@
         <div class="absolute inset-x-0 bottom-0 z-10 grid items-end gap-8 p-8 lg:grid-cols-[minmax(0,1fr)_220px] lg:p-10">
           <div class="max-w-4xl">
             <h1 class="font-display text-4xl font-bold text-white drop-shadow-lg lg:text-5xl">{{ gameRef.mName }}</h1>
+            <GameDetailMultiplayerModes :game="gameRef" class="mt-3" />
             <p v-if="gameRef.mShortDescription" class="mt-3 max-w-3xl text-base leading-7 text-zinc-200">{{ gameRef.mShortDescription }}</p>
             <div v-if="storeMeta?.tags?.length" class="mt-4 flex flex-wrap gap-2">
               <span v-for="tag in storeMeta.tags.slice(0, 6)" :key="tag.id" class="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-zinc-100 backdrop-blur ring-1 ring-white/10">{{ tag.name }}</span>

@@ -41,7 +41,7 @@ export default defineNuxtPlugin(() => {
       // (BPM is usually entered a moment after startup).
       coop.pushToast(
         "You're still in a co-op room. Open Co-op Rooms from the people icon in the top bar to rejoin or leave it.",
-        "You're still in a co-op room. Open Multiplayer to rejoin or leave it.",
+        "You're still in a co-op room. Open Co-op Rooms to rejoin or leave it.",
       );
     },
     { immediate: true },

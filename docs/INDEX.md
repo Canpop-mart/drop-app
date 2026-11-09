@@ -35,6 +35,9 @@ Open ONE map for your area. Each map lists its files, flows, gotchas and tests. 
 | `docs/map/build-release.md` | Builds, CI, the release checklist (version in 4 files, verifying `latest.json`). |
 
 ## Not maps
+- `docs/shared-play-dev-baseline.md`: implemented SP-00 isolation, observed dev prerequisites, exact component identities and test limits.
+- `docs/shared-play-implementation-plan.md`: proposed optional Shared Play addon, research gates, implementation, cleanup, testing and rollout.
+- `docs/coop-room-audit.md`: co-op room implementation, use cases, reliability findings and device validation plan.
 - `README.md`: the fork's feature overview for humans. Parts are older than the code; trust the maps.
 - `changelog.md`: release notes.
 - `tasks/TEMPLATE.md`: copy to `tasks/current.md` for each task (that file is not committed).

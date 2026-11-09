@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     error::RemoteAccessError,
-    requests::{generate_url, remote_request, remote_request_ok, RemoteRequest},
+    requests::{RemoteRequest, generate_url, remote_request, remote_request_ok},
 };
 
 // ── Request bodies ──────────────────────────────────────────────────
@@ -19,6 +19,17 @@ struct StartSessionBody {
     host_local_ip: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_external_ip: Option<String>,
+}
+
+impl StartSessionBody {
+    fn for_host(game_id: Option<&str>, host_local_ip: Option<&str>, sunshine_port: u16) -> Self {
+        Self {
+            game_id: game_id.map(str::to_string),
+            sunshine_port: Some(sunshine_port),
+            host_local_ip: host_local_ip.map(str::to_string),
+            host_external_ip: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -77,6 +88,22 @@ struct AcceptRequestBody {
     host_local_ip: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pairing_pin: Option<String>,
+}
+
+impl AcceptRequestBody {
+    fn for_host(
+        session_id: &str,
+        pairing_pin: Option<&str>,
+        host_local_ip: Option<&str>,
+        sunshine_port: u16,
+    ) -> Self {
+        Self {
+            session_id: session_id.to_string(),
+            sunshine_port: Some(sunshine_port),
+            host_local_ip: host_local_ip.map(str::to_string),
+            pairing_pin: pairing_pin.map(str::to_string),
+        }
+    }
 }
 
 // ── Response types ──────────────────────────────────────────────────
@@ -145,14 +172,10 @@ pub struct StreamingConnectionInfo {
 pub async fn start_streaming_session(
     game_id: Option<&str>,
     host_local_ip: Option<&str>,
+    sunshine_port: u16,
 ) -> Result<String, RemoteAccessError> {
     let url = generate_url(&["/api/v1/client/streaming/start"], &[])?;
-    let body = StartSessionBody {
-        game_id: game_id.map(|s| s.to_string()),
-        sunshine_port: None,
-        host_local_ip: host_local_ip.map(|s| s.to_string()),
-        host_external_ip: None,
-    };
+    let body = StartSessionBody::for_host(game_id, host_local_ip, sunshine_port);
 
     let data: StartSessionResponse = remote_request(RemoteRequest::post(url, &body)).await?;
     info!("Started streaming session {}", data.session_id);
@@ -292,14 +315,10 @@ pub async fn accept_stream_request(
     session_id: &str,
     pairing_pin: Option<&str>,
     host_local_ip: Option<&str>,
+    sunshine_port: u16,
 ) -> Result<(), RemoteAccessError> {
     let url = generate_url(&["/api/v1/client/streaming/accept"], &[])?;
-    let body = AcceptRequestBody {
-        session_id: session_id.to_string(),
-        sunshine_port: None,
-        host_local_ip: host_local_ip.map(|s| s.to_string()),
-        pairing_pin: pairing_pin.map(|s| s.to_string()),
-    };
+    let body = AcceptRequestBody::for_host(session_id, pairing_pin, host_local_ip, sunshine_port);
 
     remote_request_ok(RemoteRequest::post(url, &body)).await?;
     info!("Accepted stream request {}", session_id);
@@ -375,4 +394,19 @@ pub async fn sync_installed_games(game_ids: Vec<String>) -> Result<(), RemoteAcc
     remote_request_ok(RemoteRequest::post(url, &body)).await?;
     info!("Synced installed games to server");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_requests_advertise_the_hosts_actual_port() {
+        for port in [47989, 48989] {
+            let start = StartSessionBody::for_host(None, Some("192.0.2.1"), port);
+            let accept = AcceptRequestBody::for_host("session", None, None, port);
+            assert_eq!(serde_json::to_value(start).unwrap()["sunshinePort"], port);
+            assert_eq!(serde_json::to_value(accept).unwrap()["sunshinePort"], port);
+        }
+    }
 }

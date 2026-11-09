@@ -74,6 +74,7 @@ mod save_scope_migration;
 mod scheduler;
 mod settings;
 mod streaming;
+mod shared_play;
 mod updates;
 mod zerotier;
 
@@ -401,6 +402,14 @@ pub fn run() {
             addons::addon_check_in,
             addons::addon_local_state,
             addons::addon_preflight,
+            shared_play::shared_play_preview_available,
+            shared_play::shared_play_panel,
+            shared_play::shared_play_host,
+            shared_play::shared_play_invite,
+            shared_play::shared_play_remove,
+            shared_play::shared_play_decline,
+            shared_play::shared_play_join,
+            shared_play::shared_play_stop,
             // Library
             fetch_library,
             fetch_game,

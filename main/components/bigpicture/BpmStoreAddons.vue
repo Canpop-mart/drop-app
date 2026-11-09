@@ -160,7 +160,6 @@ const shop = useAddonShop();
 const focusNav = useFocusNavigation();
 const register = useBpFocusableGroup("content");
 const root = ref<HTMLElement | null>(null);
-
 function view(addon: ShopAddon) {
   return rowView(addon, shop.confirming.value, shop.busy.value);
 }

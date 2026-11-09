@@ -43,10 +43,7 @@ fn is_valid_network_id(s: &str) -> bool {
 // ── Paths ─────────────────────────────────────────────────────────────
 
 fn tools_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("drop")
-        .join("tools")
+    database::db::DATA_ROOT_DIR.join("tools")
 }
 
 fn zerotier_dir() -> PathBuf {
@@ -1617,6 +1614,13 @@ async fn ap_has_open_session() -> Result<bool, String> {
 /// Archipelago session). If the server can't be asked, nothing is left. Either
 /// way Drop's own Linux daemon is stopped if nothing is joined on it.
 pub async fn startup_cleanup() {
+    // Debug clients can share the Windows system service with a live client.
+    // Never infer ownership of its memberships during automatic startup.
+    // Explicit dev room tests need their own controller and scoped lifecycle.
+    if cfg!(debug_assertions) {
+        info!("[ZEROTIER] Dev startup does not sweep shared-service networks");
+        return;
+    }
     #[cfg(target_os = "linux")]
     if let Err(e) = run_blocking(|| {
         log_game_mode_detection();

@@ -52,6 +52,8 @@ pub struct Game {
     pub m_cover_object_id: String,
     pub m_image_library_object_ids: Vec<String>,
     pub m_image_carousel_object_ids: Vec<String>,
+    #[serde(default)]
+    pub multiplayer_modes: Vec<String>,
     // Optional metadata: gamepad support + HowLongToBeat times (minutes).
     // Absent on older servers and on games imported before these existed, so the
     // detail page hides them when None. They must live on this struct or the

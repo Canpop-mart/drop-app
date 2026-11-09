@@ -1488,7 +1488,7 @@ dependencies = [
 
 [[package]]
 name = "drop-app"
-version = "7.0.1"
+version = "7.0.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1524,6 +1524,7 @@ dependencies = [
  "process",
  "rand 0.9.4",
  "rayon",
+ "rcgen",
  "regex",
  "remote",
  "reqwest 0.12.28",
@@ -1531,11 +1532,13 @@ dependencies = [
  "reqwest-websocket",
  "rustbreak",
  "rustix 0.38.44",
+ "rustls",
  "schemars 0.8.22",
  "serde",
  "serde_json",
  "serde_with",
  "sha1",
+ "sha2",
  "shared_child",
  "sysinfo 0.36.1",
  "tar",
@@ -1552,7 +1555,9 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "throttle_my_fn",
+ "time",
  "tokio",
+ "tokio-rustls",
  "tokio-util",
  "umu-wrapper-lib",
  "url",

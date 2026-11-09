@@ -128,7 +128,7 @@ const navItems = [
   {
     route: "/bigpicture/multiplayer",
     icon: UserGroupIcon,
-    label: "Multiplayer",
+    label: "Co-op Rooms",
   },
   {
     route: "/bigpicture/settings",

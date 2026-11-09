@@ -92,6 +92,16 @@ Claude Project docs (`device-test-batch1.md`, `device-test-batch2.md`, `device-t
 - Run `cargo audit` for Rust dependencies on the PC (npm side was cleaned 2026-10-30).
 
 ## 3. Design work (Idea: needs the owner's call before code)
+- **Shared Play implementation (2026-11-08, started locally; uncommitted):**
+  streaming local multiplayer to authenticated friends. The Nov 9 direction puts Shared Play in
+  Co-op Rooms alongside LAN Play and Archipelago. Full process:
+  `docs/shared-play-implementation-plan.md`. The local dev server and signed-in debug app started. The
+  Streets transport and separate player control in a real match were verified on Windows loopback. An
+  encrypted two-receiver bench and the native Drop bridge fixture verified targeted removal. The regular
+  Windows dev app launched Streets and left it open after sharing stopped. Two-device qualification and
+  internet routing are next. Sunshine and Moonlight remain part of personal Remote Play.
+  Includes existing LAN repairs, desktop/BPM UI, cleanup, general game support, tests and server-first rollout.
+  Planning does not authorize deployment, game-package replacement or a global relaxation of personal-streaming auth.
 - **F: game page redesign.** The gear menu, Configure modal, "Version pinned" and "Install another version" are
   cluttered. Proposal: one primary button, one grouped overflow menu, a Versions/Build tab. Both surfaces.
   Files: `main/components/game-detail/Page.vue`, `main/pages/bigpicture/library/[id].vue`.

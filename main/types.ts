@@ -35,6 +35,8 @@ export type AppState = {
   user?: User;
 };
 
+export type GameMultiplayerMode = "OfflineOnly" | "NativeOnline" | "Lan" | "Couch" | "Archipelago";
+
 export type Game = {
   id: string;
   type: "Game" | "Executor" | "Redist" | "Mod";
@@ -46,6 +48,7 @@ export type Game = {
   mCoverObjectId: string;
   mImageLibraryObjectIds: string[];
   mImageCarouselObjectIds: string[];
+  multiplayerModes?: GameMultiplayerMode[];
   /** Gamepad support level from Steam (full/partial/none). */
   mControllerSupport?: "Full" | "Partial" | "None";
   /** HowLongToBeat completion times in minutes (best-effort; may be null). */
